@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>撲克牌遊戲大廳</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #0f241a; color: #f3f7f5; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .lobby-card { width: 100%; max-width: 680px; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 28px; box-shadow: 0 12px 32px rgba(0,0,0,0.35); }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    .sub { color: #b6d6c6; font-size: 13px; margin-bottom: 18px; }
+    .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+    .row-info { display: flex; flex-wrap: wrap; gap: 14px; background: rgba(0,0,0,0.22); padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; }
+    .name-form { display: flex; gap: 8px; margin-bottom: 18px; }
+    input[type="text"] { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; font-size: 15px; }
+    .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .menu-grid { grid-template-columns: 1fr; } }
+    button, a.btn { display: block; text-align: center; text-decoration: none; border: none; border-radius: 10px; padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .btn-play { background: #38d9a9; color: #0b2118; }
+    .btn-rec { background: #ffd43b; color: #1a1a1a; }
+    .btn-online { background: #495057; color: #e9ecef; }
+    .btn-exit { background: #fa5252; color: #fff; }
+    .notice { background: rgba(255,212,59,0.14); border-left: 4px solid #ffd43b; padding: 10px 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; }
+
+    .warning-overlay { position: fixed; inset: 0; background: rgba(35,0,0,0.95); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+    .warning-card { max-width: 520px; width: 100%; background: #240505; border: 3px solid #ff4d4f; border-radius: 16px; padding: 26px; }
+    .progress-track { width: 100%; height: 10px; background: rgba(255,255,255,0.15); border-radius: 999px; overflow: hidden; margin-top: 14px; }
+    .progress-bar { height: 100%; background: #ff4d4f; animation: shrink 4.5s linear forwards; }
+    @keyframes shrink { from { width: 100%; } to { width: 0%; } }
+    .after-anim-actions { display: none; gap: 12px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+    .after-anim-actions.show { display: flex; }
+  </style>
+</head>
+<body>
+  {% if show_animation %}
+    <div id="warningOverlay" class="warning-overlay">
+      <div class="warning-card">
+        <h2 style="color:#ff6b6b; font-size:28px; margin-top:0;">賭博有害身心健康</h2>
+        <div>累積負債已達上限（{{ debt_limit }}），所有遊戲操作已停止！</div>
+        <div style="color:#ffd43b; font-size:22px; font-weight:700; margin:12px 0;">最終負債金額：{{ debt }}</div>
+        <div id="animStatus">警示動畫播放中（約 4.5 秒）...</div>
+        <div class="progress-track"><div class="progress-bar"></div></div>
+
+        <div id="afterAnimActions" class="after-anim-actions">
+          <form method="post" action="{{ url_for('bankrupt_restart') }}">
+            <button type="submit" class="btn-play">重新來過</button>
+          </form>
+          <button type="button" class="btn-rec" onclick="goHomeAfterAnim()">回到首頁</button>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="lobby-card">
+    <h1>撲克牌綜合遊戲大廳</h1>
+    <div class="sub">所有籌碼與負債皆為虛擬數值，不涉及真實金錢、充值或兌現。</div>
+
+    <div class="row-info">
+      <div>
+        <strong>玩家：</strong>{{ player_name if player_name else "尚未設定" }}
+        {% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
+      </div>
+      <div><strong>籌碼：</strong>{{ chips }}</div>
+      <div><strong>負債 / 利率：</strong><span style="color:#ff6b6b;">{{ debt }} / {{ interest_rate_pct }}%</span></div>
+    </div>
+
+    {% if notice %}
+      <div class="notice">{{ notice }}</div>
+    {% endif %}
+
+    <form class="name-form" method="post" action="{{ url_for('update_player_name') }}">
+      <input type="text" name="player_name" value="{{ player_name }}" placeholder="請先輸入玩家名稱..." maxlength="20" {% if debt_locked %}disabled{% endif %} required />
+      <button type="submit" class="btn-rec" {% if debt_locked %}disabled{% endif %}>儲存名稱</button>
+    </form>
+
+    <div class="menu-grid">
+      <a class="btn btn-play" href="{{ url_for('select_game') }}">進入遊戲</a>
+      <a class="btn btn-rec" href="{{ url_for('records') }}">遊戲紀錄</a>
+      <a class="btn btn-online" href="{{ url_for('online_battle') }}">線上對戰</a>
+      <form method="post" action="{{ url_for('exit_game') }}">
+        <button type="submit" class="btn-exit" style="width:100%;">離開遊戲</button>
+      </form>
+    </div>
+  </div>
+
+  {% if show_animation %}
+    <script>
+      function goHomeAfterAnim() {
+        var overlay = document.getElementById("warningOverlay");
+        if (overlay) overlay.style.display = "none";
+        window.location.href = "{{ url_for('lobby') }}";
+      }
+
+      setTimeout(function () {
+        var statusEl = document.getElementById("animStatus");
+        var actionsEl = document.getElementById("afterAnimActions");
+        if (statusEl) {
+          statusEl.textContent = "警示結束，請選擇要「重新來過」或「回到首頁」：";
+        }
+        if (actionsEl) {
+          actionsEl.classList.add("show");
+        }
+      }, 4500);
+    </script>
+  {% endif %}
+</body>
+</html>

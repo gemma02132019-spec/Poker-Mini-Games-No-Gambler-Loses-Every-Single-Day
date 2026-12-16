@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>抽鬼牌 - 撲克牌遊戲平台</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #0f241a; color: #f3f7f5; padding: 20px; }
+    .wrap { max-width: 920px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 22px; }
+    .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+    .box { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .cards { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .card { width: 60px; height: 84px; background: #fff; color: #1c1c1c; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+    .card.red { color: #c92a2a; }
+    .card.back { background: #2c4c7e; color: #fff; cursor: pointer; border: 1px solid #9bb6e0; }
+    button, a.btn { border: none; border-radius: 8px; padding: 8px 13px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    .ok { background: #38d9a9; color: #0c2218; }
+    .sec { background: #495057; color: #fff; }
+    input[type="number"] { padding: 8px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <strong>{{ player_name }}</strong>{% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
+        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }}</strong>
+      </div>
+      <div>
+        <a class="btn sec" href="{{ url_for('select_game') }}">切換遊戲</a>
+        <a class="btn sec" href="{{ url_for('lobby') }}">大廳</a>
+      </div>
+    </div>
+
+    <h2>抽鬼牌（Old Maid）</h2>
+    {% if notice %}<div class="box">{{ notice }}</div>{% endif %}
+
+    {% if not debt_locked and chips > 0 %}
+      <form method="post" action="{{ url_for('om_start') }}" class="box" style="display:flex;gap:8px;align-items:center;">
+        <label>注碼：</label>
+        <input type="number" name="bet" min="1" max="{{ chips }}" value="{{ 50 if chips >= 50 else chips }}" required />
+        <button type="submit" class="ok">開始新局</button>
+      </form>
+    {% endif %}
+
+    {% if om %}
+      <div class="box"><strong>{{ om.log }}</strong></div>
+      <div class="box">
+        <div>電腦手牌（點擊任一張蓋牌抽走）：</div>
+        <div class="cards">
+          {% for c in om.ai_hand %}
+            <form method="post" action="{{ url_for('om_draw', idx=loop.index0) }}">
+              <button type="submit" class="card back" {% if om.finished or debt_locked %}disabled{% endif %}>抽我</button>
+            </form>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="box">
+        <div>你的手牌（{{ om.player_hand|length }} 張）：</div>
+        <div class="cards">
+          {% for c in om.player_hand %}
+            <div class="card {% if c.suit in ['♥','♦'] %}red{% endif %}">{{ c.rank }}{{ c.suit }}</div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>遊戲紀錄與統計</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #0f241a; color: #f3f7f5; padding: 24px; }
+    .box { max-width: 1020px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 24px; }
+    .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    @media (max-width: 720px) { .grid4 { grid-template-columns: 1fr 1fr; } }
+    .stat { background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; }
+    .chart-box, .loan-box { background: rgba(0,0,0,0.22); padding: 14px; border-radius: 10px; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.12); text-align: left; }
+    button, a.btn { border: none; border-radius: 8px; padding: 9px 14px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-danger { background: #fa5252; color: #fff; }
+    .btn-ok { background: #38d9a9; color: #0c2218; }
+    .btn-sec { background: #495057; color: #fff; }
+    input[type="number"] { padding: 8px 10px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; }
+    .notice { background: rgba(255,212,59,0.14); border-left: 4px solid #ffd43b; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="top">
+      <div>
+        <strong>玩家：</strong>{{ player_name if player_name else "未設定" }}
+        {% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
+      </div>
+      <div>
+        <a class="btn btn-ok" href="{{ url_for('select_game') }}">選擇遊戲</a>
+        <a class="btn btn-sec" href="{{ url_for('lobby') }}">返回大廳</a>
+      </div>
+    </div>
+
+    {% if notice %}<div class="notice">{{ notice }}</div>{% endif %}
+
+    <div class="grid4">
+      <div class="stat"><div>目前籌碼</div><div style="font-size:20px;font-weight:700;">{{ chips }}</div></div>
+      <div class="stat"><div>最高籌碼</div><div style="font-size:20px;font-weight:700;">{{ peak_chips }}</div></div>
+      <div class="stat"><div>負債 / 利率</div><div style="font-size:20px;font-weight:700;color:#ff6b6b;">{{ debt }} / {{ interest_rate_pct }}%</div></div>
+      <div class="stat"><div>總場次 / 勝率</div><div style="font-size:20px;font-weight:700;">{{ stats.hands_played }} / {{ win_rate }}%</div></div>
+    </div>
+
+    <div class="loan-box">
+      <h3 style="margin-top:0;">高利貸借貸、還款與重置</h3>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+        <form method="post" action="{{ url_for('loan_borrow') }}">
+          <input type="hidden" name="next_url" value="{{ url_for('records') }}" />
+          <button type="submit" class="btn-danger" {% if debt_locked or chips > 0 %}disabled{% endif %}>高利貸（借 {{ loan_amount }}）</button>
+        </form>
+
+        <form method="post" action="{{ url_for('loan_repay') }}" style="display:flex; gap:8px;">
+          <input type="hidden" name="next_url" value="{{ url_for('records') }}" />
+          <input type="number" name="repay_amount" min="1" max="{{ [chips, debt]|min if debt > 0 and chips > 0 else 1 }}" placeholder="還款金額" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %} />
+          <button type="submit" class="btn-ok" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %}>還款</button>
+        </form>
+
+        <form method="post" action="{{ url_for('reset') }}">
+          <input type="hidden" name="next_url" value="{{ url_for('records') }}" />
+          <button type="submit" class="btn-sec" {% if debt > 0 or debt_locked %}disabled{% endif %}>{{ "有負債無法重置" if debt > 0 or debt_locked else "重置籌碼與統計" }}</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <h3 style="margin-top:0;">籌碼與負債變化折線圖</h3>
+      <canvas id="recChart" height="95"></canvas>
+    </div>
+
+    <h3>各遊戲統計</h3>
+    <table>
+      <thead><tr><th>遊戲</th><th>場次</th><th>獲勝</th><th>累積籌碼損益</th></tr></thead>
+      <tbody>
+        {% for gname, ginfo in game_stats.items() %}
+          <tr>
+            <td>{{ gname }}</td>
+            <td>{{ ginfo.played }}</td>
+            <td>{{ ginfo.wins }}</td>
+            <td>{{ '+' if ginfo.net_chips > 0 else '' }}{{ ginfo.net_chips }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h3>最近對局紀錄</h3>
+    <table>
+      <thead><tr><th>時間</th><th>遊戲</th><th>比數/點數</th><th>注碼</th><th>結果</th><th>增減</th><th>剩餘</th><th>負債</th></tr></thead>
+      <tbody>
+        {% for row in history %}
+          <tr>
+            <td>{{ row.time[11:] }}</td>
+            <td>{{ row.game }}</td>
+            <td>{{ row.player_score }}/{{ row.dealer_score }}</td>
+            <td>{{ row.bet }}</td>
+            <td>{{ row.result }}</td>
+            <td>{{ '+' if row.chip_delta > 0 else '' }}{{ row.chip_delta }}</td>
+            <td>{{ row.remaining_chips }}</td>
+            <td>{{ row.debt }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8">尚無紀錄</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    const cd = {{ chart_series | tojson }};
+    const ctx = document.getElementById("recChart");
+    if (ctx && typeof Chart !== "undefined") {
+      new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: cd.labels,
+          datasets: [
+            { label: "剩餘籌碼", data: cd.chips, borderColor: "#38d9a9", tension: 0.25 },
+            { label: "累積負債", data: cd.debt, borderColor: "#ff6b6b", tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            x: { ticks: { color: "#cce3d8" } },
+            y: { beginAtZero: true, ticks: { color: "#cce3d8" } }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

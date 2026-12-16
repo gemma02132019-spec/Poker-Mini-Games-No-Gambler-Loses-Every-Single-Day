@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>心臟病 - 撲克牌遊戲平台</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #0f241a; color: #f3f7f5; padding: 20px; }
+    .wrap { max-width: 900px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 22px; }
+    .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+    .box { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    .top-card { width: 84px; height: 118px; background: #fff; color: #1c1c1c; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; margin: 10px 0; }
+    .top-card.red { color: #c92a2a; }
+    button, a.btn { border: none; border-radius: 8px; padding: 10px 16px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    .ok { background: #38d9a9; color: #0c2218; }
+    .slap { background: #ffd43b; color: #1a1a1a; font-size: 16px; }
+    .sec { background: #495057; color: #fff; }
+    input[type="number"] { padding: 8px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <strong>{{ player_name }}</strong>{% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
+        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }}</strong>
+      </div>
+      <div>
+        <a class="btn sec" href="{{ url_for('select_game') }}">切換遊戲</a>
+        <a class="btn sec" href="{{ url_for('lobby') }}">大廳</a>
+      </div>
+    </div>
+
+    <h2>心臟病（Slapjack）</h2>
+    {% if notice %}<div class="box">{{ notice }}</div>{% endif %}
+
+    {% if not debt_locked and chips > 0 %}
+      <form method="post" action="{{ url_for('sj_start') }}" class="box" style="display:flex;gap:8px;align-items:center;">
+        <label>注碼：</label>
+        <input type="number" name="bet" min="1" max="{{ chips }}" value="{{ 50 if chips >= 50 else chips }}" required />
+        <button type="submit" class="ok">開始新局</button>
+      </form>
+    {% endif %}
+
+    {% if sj %}
+      <div class="box">
+        <div><strong>{{ sj.log }}</strong></div>
+        <div style="margin-top:8px;">
+          目前喊數：<strong>{{ sj.call_num }}</strong> ｜ 公家牌堆剩餘：<strong>{{ sj.deck|length }}</strong> 張 ｜ 拍中：<strong>{{ sj.player_score }}</strong> vs 拍錯/失分：<strong>{{ sj.ai_score }}</strong>
+        </div>
+
+        {% if sj.pile %}
+          {% set top = sj.pile[-1] %}
+          <div class="top-card {% if top.suit in ['♥','♦'] %}red{% endif %}">{{ top.rank }}{{ top.suit }}</div>
+        {% else %}
+          <div class="top-card">無牌</div>
+        {% endif %}
+
+        {% if not sj.finished and not debt_locked %}
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <form method="post" action="{{ url_for('sj_flip') }}"><button type="submit" class="ok">翻牌並喊數</button></form>
+            <form method="post" action="{{ url_for('sj_slap') }}"><button type="submit" class="slap">拍牌！</button></form>
+            <form method="post" action="{{ url_for('sj_finish') }}"><button type="submit" class="sec">結束本局並結算</button></form>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>

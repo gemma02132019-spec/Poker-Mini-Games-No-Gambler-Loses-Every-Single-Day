@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>21點 - 撲克牌遊戲平台</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #0f241a; color: #f3f7f5; padding: 20px; }
+    .wrap { max-width: 960px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 22px; }
+    .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+    .cards { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+    .card { width: 62px; height: 88px; background: #fff; color: #1c1c1c; border-radius: 8px; padding: 6px; font-weight: 700; display: flex; flex-direction: column; justify-content: space-between; }
+    .card.red { color: #c92a2a; }
+    .card.hidden { background: #2c4c7e; color: transparent; }
+    .box { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, a.btn { border: none; border-radius: 8px; padding: 8px 13px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .chip { background: #ffd43b; color: #1a1a1a; }
+    .allin { background: #ff922b; color: #1a1a1a; }
+    .ok { background: #38d9a9; color: #0c2218; }
+    .sec { background: #495057; color: #fff; }
+    .err { background: #fa5252; color: #fff; }
+    input[type="number"] { padding: 8px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <strong>{{ player_name }}</strong>
+        {% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
+        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }} ({{ interest_rate_pct }}%)</strong>
+      </div>
+      <div>
+        <a class="btn sec" href="{{ url_for('select_game') }}">切換遊戲</a>
+        <a class="btn sec" href="{{ url_for('records') }}">紀錄</a>
+        <a class="btn sec" href="{{ url_for('lobby') }}">大廳</a>
+      </div>
+    </div>
+
+    <div class="box"><strong>{{ state.message }}</strong></div>
+    {% if state.last_summaries %}
+      <div class="box">
+        {% for s in state.last_summaries %}<div>{{ s }}</div>{% endfor %}
+      </div>
+    {% endif %}
+
+    <h3>莊家 {% if dealer_cards %}（點數：{{ dealer_score }}{% if hide_dealer_second %}+{% endif %}）{% endif %}</h3>
+    <div class="cards">
+      {% for c in dealer_cards %}
+        {% if loop.index == 2 and hide_dealer_second %}
+          <div class="card hidden">蓋</div>
+        {% else %}
+          <div class="card {% if c.suit in ['♥','♦'] %}red{% endif %}">
+            <span>{{ c.rank }}{{ c.suit }}</span><span style="text-align:center;font-size:20px;">{{ c.suit }}</span><span>{{ c.rank }}</span>
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    {% if not debt_locked and state.phase in ['betting', 'finished'] and chips > 0 %}
+      <div class="box">
+        <div>待確認下注：<strong>{{ state.pending_bet }}</strong></div>
+        <div class="btns" style="margin-top:8px;">
+          {% for amt in [10, 50, 100, 500] %}
+            <form method="post" action="{{ url_for('bj_bet_add', amount=amt) }}"><button class="chip" type="submit">+{{ amt }}</button></form>
+          {% endfor %}
+          <form method="post" action="{{ url_for('bj_bet_all_in') }}"><button class="allin" type="submit">全部下注 ({{ chips }})</button></form>
+          <form method="post" action="{{ url_for('bj_bet_clear') }}"><button class="sec" type="submit">清除</button></form>
+          <form method="post" action="{{ url_for('bj_bet_confirm') }}"><button class="ok" type="submit">確認發牌</button></form>
+        </div>
+      </div>
+    {% endif %}
+
+    {% for h in hands_view %}
+      <div class="box">
+        <div><strong>{{ h.label }}</strong> — 點數：{{ h.score }} | 注碼：{{ h.bet }}</div>
+        <div class="cards">
+          {% for c in h.cards %}
+            <div class="card {% if c.suit in ['♥','♦'] %}red{% endif %}">
+              <span>{{ c.rank }}{{ c.suit }}</span><span style="text-align:center;font-size:20px;">{{ c.suit }}</span><span>{{ c.rank }}</span>
+            </div>
+          {% endfor %}
+        </div>
+        {% if h.is_current %}
+          <div class="btns">
+            <form method="post" action="{{ url_for('bj_hit') }}"><button class="ok" type="submit" {% if not h.can_hit %}disabled{% endif %}>抽牌</button></form>
+            <form method="post" action="{{ url_for('bj_stand') }}"><button class="chip" type="submit" {% if not h.can_stand %}disabled{% endif %}>停牌</button></form>
+            <form method="post" action="{{ url_for('bj_double') }}"><button class="ok" type="submit" {% if not h.can_double %}disabled{% endif %}>加倍</button></form>
+            <form method="post" action="{{ url_for('bj_split') }}"><button class="ok" type="submit" {% if not h.can_split %}disabled{% endif %}>分牌</button></form>
+            <form method="post" action="{{ url_for('bj_surrender') }}"><button class="err" type="submit" {% if not h.can_surrender %}disabled{% endif %}>投降</button></form>
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+
+    <div class="box btns">
+      <form method="post" action="{{ url_for('loan_borrow') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('game_blackjack') }}" />
+        <button class="err" type="submit" {% if debt_locked or chips > 0 %}disabled{% endif %}>高利貸（借 {{ loan_amount }}）</button>
+      </form>
+      <form method="post" action="{{ url_for('loan_repay') }}" style="display:flex;gap:6px;">
+        <input type="hidden" name="next_url" value="{{ url_for('game_blackjack') }}" />
+        <input type="number" name="repay_amount" min="1" placeholder="還款" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %} />
+        <button class="ok" type="submit" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %}>還款</button>
+      </form>
+      <form method="post" action="{{ url_for('reset') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('game_blackjack') }}" />
+        <button class="sec" type="submit" {% if debt > 0 or debt_locked %}disabled{% endif %}>重置</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>
