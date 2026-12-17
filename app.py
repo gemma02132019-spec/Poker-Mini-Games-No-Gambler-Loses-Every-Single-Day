@@ -324,3 +324,7 @@ def game_blackjack():
         is_current = (
             (not debt_locked) and bj["phase"] == "player_turn" and i == bj["active_hand_idx"]
         )
+@app.errorhandler(500)
+def show_500_detail(e):
+    import traceback
+    return f"<pre>{traceback.format_exc()}</pre>", 500
