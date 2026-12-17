@@ -139,7 +139,7 @@ def record_hand_result(
         g["net_chips"] += chip_delta
 
     entry = {
-        "time": "time": datetime.now(TAIWAN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        "time": datetime.now(TAIWAN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "game": game_name,
         "player_score": player_score,
         "dealer_score": dealer_score,
