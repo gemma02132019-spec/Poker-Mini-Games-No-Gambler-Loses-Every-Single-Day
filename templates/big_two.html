@@ -7,17 +7,29 @@
   <style>
     * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
     body { margin: 0; background: #0f241a; color: #f3f7f5; padding: 20px; }
-    .wrap { max-width: 960px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 22px; }
+    .wrap { max-width: 1000px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 22px; }
     .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
     .box { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .table-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 720px) { .table-grid { grid-template-columns: 1fr; } }
+    .seat { background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 10px; min-height: 110px; }
+    .seat-head { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }
+    .mini-cards { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mini-card { width: 42px; height: 58px; background: #fff; color: #1c1c1c; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; }
+    .mini-card.red { color: #c92a2a; }
+    .pass-tag { display: inline-block; background: rgba(255,212,59,0.2); color: #ffd43b; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 13px; }
     .hand-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-    .pick-card { display: inline-flex; align-items: center; gap: 4px; background: #fff; color: #1c1c1c; padding: 8px 10px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .pick-card { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 58px; height: 82px; background: #fff; color: #1c1c1c; border-radius: 8px; font-weight: 800; cursor: pointer; border: 2px solid transparent; user-select: none; }
     .pick-card.red { color: #c92a2a; }
+    .pick-card input { margin-bottom: 4px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     button, a.btn { border: none; border-radius: 8px; padding: 8px 13px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
     .ok { background: #38d9a9; color: #0c2218; }
     .sec { background: #495057; color: #fff; }
     .chip { background: #ffd43b; color: #1a1a1a; }
+    .err { background: #fa5252; color: #fff; }
     input[type="number"] { padding: 8px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; }
   </style>
 </head>
@@ -26,19 +38,20 @@
     <div class="top">
       <div>
         <strong>{{ player_name }}</strong>{% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
-        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }}</strong>
+        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }} ({{ interest_rate_pct }}%)</strong>
       </div>
       <div>
         <a class="btn sec" href="{{ url_for('select_game') }}">切換遊戲</a>
+        <a class="btn sec" href="{{ url_for('records') }}">紀錄</a>
         <a class="btn sec" href="{{ url_for('lobby') }}">大廳</a>
       </div>
     </div>
 
-    <h2>大老二（單張 / 對子）</h2>
+    <h2>大老二（單張 / 對子 / 順子 / 葫蘆 / 鐵支）</h2>
     {% if notice %}<div class="box">{{ notice }}</div>{% endif %}
 
     {% if not debt_locked and chips > 0 %}
-      <form method="post" action="{{ url_for('bt_start') }}" class="box" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <form method="post" action="{{ url_for('bt_start') }}" class="box btns">
         <label>注碼：</label>
         <input type="number" name="bet" min="1" max="{{ chips }}" value="{{ 50 if chips >= 50 else chips }}" required />
         <button type="submit" class="ok">開始新局</button>
@@ -46,36 +59,93 @@
     {% endif %}
 
     {% if bt %}
-      <div class="box">
-        <div><strong>{{ bt.log }}</strong></div>
-        <div style="margin-top:6px;font-size:13px;color:#cce3d8;">
-          剩餘牌數：玩家 {{ bt.hands[0]|length }} 張 ｜ 電腦1 {{ bt.hands[1]|length }} 張 ｜ 電腦2 {{ bt.hands[2]|length }} 張 ｜ 電腦3 {{ bt.hands[3]|length }} 張
-        </div>
-        {% if bt.last_cards %}
-          <div style="margin-top:6px;">最新出牌（{{ bt.last_actor }}）：{% for c in bt.last_cards %}<strong>{{ c.rank }}{{ c.suit }}</strong> {% endfor %}</div>
-        {% endif %}
+      <div class="box"><strong>{{ bt.log }}</strong></div>
+
+      <div class="table-grid">
+        {% for i in [1, 2, 3] %}
+          {% set act = bt.player_actions[i] %}
+          <div class="seat">
+            <div class="seat-head">
+              <strong>{{ act.name }}</strong>
+              <span>剩餘 {{ bt.hands[i]|length }} 張</span>
+            </div>
+            <div class="mini-cards">
+              {% if act.cards %}
+                {% for c in act.cards %}
+                  <div class="mini-card {% if c.suit in ['♥','♦'] %}red{% endif %}">{{ c.rank }}{{ c.suit }}</div>
+                {% endfor %}
+              {% elif act.status == 'PASS' %}
+                <span class="pass-tag">PASS</span>
+              {% else %}
+                <span style="color:#9cc2b0;font-size:13px;">{{ act.status }}</span>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
       </div>
 
-      {% if not bt.finished and bt.turn == 0 and not debt_locked %}
-        <form method="post" action="{{ url_for('bt_play') }}" class="box">
-          <div>勾選要出的牌（1 張為單張，2 張同點數為對子）：</div>
+      {% if bt.player_actions[0].cards or bt.player_actions[0].status == 'PASS' %}
+        <div class="box">
+          <div style="font-size:13px;margin-bottom:6px;">你上一手出牌：</div>
+          <div class="mini-cards">
+            {% if bt.player_actions[0].cards %}
+              {% for c in bt.player_actions[0].cards %}
+                <div class="mini-card {% if c.suit in ['♥','♦'] %}red{% endif %}">{{ c.rank }}{{ c.suit }}</div>
+              {% endfor %}
+            {% else %}
+              <span class="pass-tag">PASS</span>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="box">
+        <div>你的手牌（剩餘 {{ bt.hands[0]|length }} 張）：</div>
+        {% if not bt.finished and bt.turn == 0 and not debt_locked %}
+          <form method="post" action="{{ url_for('bt_play') }}">
+            <div class="hand-grid">
+              {% for c in bt.hands[0] %}
+                <label class="pick-card {% if c.suit in ['♥','♦'] %}red{% endif %}">
+                  <input type="checkbox" name="cards" value="{{ c.suit }}|{{ c.rank }}" />
+                  <span>{{ c.rank }}</span>
+                  <span>{{ c.suit }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            <div class="btns">
+              <button type="submit" class="ok">出牌</button>
+            </div>
+          </form>
+          <form method="post" action="{{ url_for('bt_pass') }}" style="margin-top:8px;">
+            <button type="submit" class="chip">PASS</button>
+          </form>
+        {% else %}
           <div class="hand-grid">
             {% for c in bt.hands[0] %}
-              <label class="pick-card {% if c.suit in ['♥','♦'] %}red{% endif %}">
-                <input type="checkbox" name="cards" value="{{ c.suit }}|{{ c.rank }}" />
-                {{ c.rank }}{{ c.suit }}
-              </label>
+              <div class="pick-card {% if c.suit in ['♥','♦'] %}red{% endif %}">
+                <span>{{ c.rank }}</span><span>{{ c.suit }}</span>
+              </div>
             {% endfor %}
           </div>
-          <div style="display:flex;gap:8px;">
-            <button type="submit" class="ok">出牌</button>
-          </div>
-        </form>
-        <form method="post" action="{{ url_for('bt_pass') }}" style="display:inline;">
-          <button type="submit" class="chip">PASS</button>
-        </form>
-      {% endif %}
+        {% endif %}
+      </div>
     {% endif %}
+
+    <div class="box btns">
+      <form method="post" action="{{ url_for('loan_borrow') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('game_big_two') }}" />
+        <button class="err" type="submit" {% if debt_locked or chips > 0 %}disabled{% endif %}>高利貸（借 {{ loan_amount }}）</button>
+      </form>
+      <form method="post" action="{{ url_for('loan_repay') }}" style="display:flex;gap:6px;">
+        <input type="hidden" name="next_url" value="{{ url_for('game_big_two') }}" />
+        <input type="number" name="repay_amount" min="1" placeholder="還款" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %} />
+        <button class="ok" type="submit" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %}>還款</button>
+      </form>
+      <form method="post" action="{{ url_for('reset') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('game_big_two') }}" />
+        <button class="sec" type="submit" {% if debt > 0 or debt_locked %}disabled{% endif %}>重置</button>
+      </form>
+    </div>
   </div>
 </body>
 </html>

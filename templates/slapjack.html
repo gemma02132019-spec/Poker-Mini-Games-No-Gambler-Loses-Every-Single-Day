@@ -11,12 +11,18 @@
     .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
     .box { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
-    .top-card { width: 84px; height: 118px; background: #fff; color: #1c1c1c; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; margin: 10px 0; }
+    .arena { display: flex; align-items: center; justify-content: space-around; gap: 14px; flex-wrap: wrap; padding: 16px 0; }
+    .top-card { width: 92px; height: 128px; background: #fff; color: #1c1c1c; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,0.35); transition: transform 0.1s; }
     .top-card.red { color: #c92a2a; }
+    .top-card.slapped { transform: scale(0.9) rotate(-4deg); border: 4px solid #ffd43b; }
+    .ai-badge { background: rgba(255,107,107,0.18); border: 1px solid #ff6b6b; padding: 8px 14px; border-radius: 10px; font-weight: 700; min-width: 140px; text-align: center; }
+    .btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     button, a.btn { border: none; border-radius: 8px; padding: 10px 16px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
     .ok { background: #38d9a9; color: #0c2218; }
-    .slap { background: #ffd43b; color: #1a1a1a; font-size: 16px; }
+    .slap { background: #ffd43b; color: #1a1a1a; font-size: 18px; padding: 12px 26px; }
     .sec { background: #495057; color: #fff; }
+    .err { background: #fa5252; color: #fff; }
     input[type="number"] { padding: 8px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; }
   </style>
 </head>
@@ -25,19 +31,20 @@
     <div class="top">
       <div>
         <strong>{{ player_name }}</strong>{% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
-        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }}</strong>
+        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }} ({{ interest_rate_pct }}%)</strong>
       </div>
       <div>
         <a class="btn sec" href="{{ url_for('select_game') }}">切換遊戲</a>
+        <a class="btn sec" href="{{ url_for('records') }}">紀錄</a>
         <a class="btn sec" href="{{ url_for('lobby') }}">大廳</a>
       </div>
     </div>
 
-    <h2>心臟病（Slapjack）</h2>
+    <h2>心臟病（公家牌堆自動翻牌 + 與電腦比手速）</h2>
     {% if notice %}<div class="box">{{ notice }}</div>{% endif %}
 
     {% if not debt_locked and chips > 0 %}
-      <form method="post" action="{{ url_for('sj_start') }}" class="box" style="display:flex;gap:8px;align-items:center;">
+      <form method="post" action="{{ url_for('sj_start') }}" class="box btns">
         <label>注碼：</label>
         <input type="number" name="bet" min="1" max="{{ chips }}" value="{{ 50 if chips >= 50 else chips }}" required />
         <button type="submit" class="ok">開始新局</button>
@@ -46,27 +53,153 @@
 
     {% if sj %}
       <div class="box">
-        <div><strong>{{ sj.log }}</strong></div>
+        <div id="sjLog"><strong>{{ sj.log }}</strong></div>
         <div style="margin-top:8px;">
-          目前喊數：<strong>{{ sj.call_num }}</strong> ｜ 公家牌堆剩餘：<strong>{{ sj.deck|length }}</strong> 張 ｜ 拍中：<strong>{{ sj.player_score }}</strong> vs 拍錯/失分：<strong>{{ sj.ai_score }}</strong>
+          目前喊數：<strong id="sjCall">{{ sj.call_num }}</strong> ｜
+          剩餘牌數：<strong id="sjRemain">26</strong> ｜
+          你：<strong id="sjPScore">{{ sj.player_score }}</strong> 分 vs
+          電腦：<strong id="sjAiScore">{{ sj.ai_score }}</strong> 分
         </div>
 
-        {% if sj.pile %}
-          {% set top = sj.pile[-1] %}
-          <div class="top-card {% if top.suit in ['♥','♦'] %}red{% endif %}">{{ top.rank }}{{ top.suit }}</div>
-        {% else %}
-          <div class="top-card">無牌</div>
-        {% endif %}
+        <div class="arena">
+          <div class="ai-badge" id="aiStatus">電腦準備中...</div>
+          <div class="top-card" id="sjCard">待開始</div>
+          <div class="ai-badge" style="border-color:#38d9a9;background:rgba(56,217,169,0.14);">你的手速</div>
+        </div>
 
         {% if not sj.finished and not debt_locked %}
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <form method="post" action="{{ url_for('sj_flip') }}"><button type="submit" class="ok">翻牌並喊數</button></form>
-            <form method="post" action="{{ url_for('sj_slap') }}"><button type="submit" class="slap">拍牌！</button></form>
-            <form method="post" action="{{ url_for('sj_finish') }}"><button type="submit" class="sec">結束本局並結算</button></form>
+          <div class="btns">
+            <button type="button" class="ok" id="btnStartAuto">開始自動翻牌</button>
+            <button type="button" class="slap" id="btnSlap">拍牌！（空白鍵）</button>
+            <form method="post" action="{{ url_for('sj_submit_result') }}" id="sjResultForm" style="display:inline;">
+              <input type="hidden" name="player_score" id="inpPScore" value="0" />
+              <input type="hidden" name="ai_score" id="inpAiScore" value="0" />
+              <button type="submit" class="sec" id="btnFinish">提前結算</button>
+            </form>
           </div>
         {% endif %}
       </div>
     {% endif %}
+
+    <div class="box btns">
+      <form method="post" action="{{ url_for('loan_borrow') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('game_slapjack') }}" />
+        <button class="err" type="submit" {% if debt_locked or chips > 0 %}disabled{% endif %}>高利貸（借 {{ loan_amount }}）</button>
+      </form>
+      <form method="post" action="{{ url_for('loan_repay') }}" style="display:flex;gap:6px;">
+        <input type="hidden" name="next_url" value="{{ url_for('game_slapjack') }}" />
+        <input type="number" name="repay_amount" min="1" placeholder="還款" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %} />
+        <button class="ok" type="submit" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %}>還款</button>
+      </form>
+      <form method="post" action="{{ url_for('reset') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('game_slapjack') }}" />
+        <button class="sec" type="submit" {% if debt > 0 or debt_locked %}disabled{% endif %}>重置</button>
+      </form>
+    </div>
   </div>
+
+  {% if sj and not sj.finished and not debt_locked %}
+  <script>
+    const SUITS = ["♠", "♥", "♦", "♣"];
+    const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+    const RVAL = { A:1, "2":2, "3":3, "4":4, "5":5, "6":6, "7":7, "8":8, "9":9, "10":10, J:11, Q:12, K:13 };
+
+    let deck = [];
+    for (let s of SUITS) for (let r of RANKS) deck.push({ s, r, v: RVAL[r] });
+    deck.sort(() => Math.random() - 0.5);
+    deck = deck.slice(0, 26); // 每局 26 張快節奏對決
+
+    let running = false, flipTimer = null, aiTimer = null;
+    let callNum = 0, currentCard = null, roundClaimed = false;
+    let pScore = 0, aiScore = 0;
+
+    const elLog = document.getElementById("sjLog");
+    const elCall = document.getElementById("sjCall");
+    const elRemain = document.getElementById("sjRemain");
+    const elP = document.getElementById("sjPScore");
+    const elAi = document.getElementById("sjAiScore");
+    const elCard = document.getElementById("sjCard");
+    const elAiStatus = document.getElementById("aiStatus");
+
+    function updateHud() {
+      elCall.textContent = callNum;
+      elRemain.textContent = deck.length;
+      elP.textContent = pScore;
+      elAi.textContent = aiScore;
+      document.getElementById("inpPScore").value = pScore;
+      document.getElementById("inpAiScore").value = aiScore;
+    }
+
+    function flipNext() {
+      clearTimeout(aiTimer);
+      elCard.classList.remove("slapped");
+      if (deck.length === 0) {
+        running = false;
+        clearInterval(flipTimer);
+        elLog.innerHTML = "<strong>牌堆翻完！正在為你結算...</strong>";
+        document.getElementById("sjResultForm").submit();
+        return;
+      }
+
+      currentCard = deck.pop();
+      callNum = (callNum % 13) + 1;
+      roundClaimed = false;
+      elCard.textContent = currentCard.r + currentCard.s;
+      elCard.className = "top-card" + (currentCard.s === "♥" || currentCard.s === "♦" ? " red" : "");
+      elAiStatus.textContent = "電腦盯牌中...";
+      updateHud();
+
+      if (currentCard.v === callNum) {
+        elLog.innerHTML = `<strong>喊 ${callNum}、翻出 ${currentCard.r}${currentCard.s} —— 快拍！</strong>`;
+        const aiDelay = 450 + Math.random() * 850;
+        aiTimer = setTimeout(() => {
+          if (!roundClaimed) {
+            roundClaimed = true;
+            aiScore++;
+            elCard.classList.add("slapped");
+            elAiStatus.textContent = "電腦搶先拍到！+1";
+            elLog.innerHTML = `<strong>太慢了！電腦搶先拍到（${Math.round(aiDelay)} ms）</strong>`;
+            updateHud();
+          }
+        }, aiDelay);
+      } else {
+        elLog.innerHTML = `喊 ${callNum}，翻出 ${currentCard.r}${currentCard.s}`;
+      }
+    }
+
+    function playerSlap() {
+      if (!running || !currentCard || roundClaimed) return;
+      elCard.classList.add("slapped");
+      if (currentCard.v === callNum) {
+        roundClaimed = true;
+        clearTimeout(aiTimer);
+        pScore++;
+        elAiStatus.textContent = "你搶先一步！";
+        elLog.innerHTML = `<strong>漂亮！你搶拍成功 +1 分</strong>`;
+      } else {
+        aiScore++;
+        elAiStatus.textContent = "你拍錯了，電腦 +1";
+        elLog.innerHTML = `<strong>拍錯啦！喊 ${callNum} 不是 ${currentCard.r}，電腦 +1 分</strong>`;
+      }
+      updateHud();
+    }
+
+    document.getElementById("btnStartAuto").addEventListener("click", () => {
+      if (running) return;
+      running = true;
+      document.getElementById("btnStartAuto").disabled = true;
+      flipNext();
+      flipTimer = setInterval(flipNext, 1600);
+    });
+
+    document.getElementById("btnSlap").addEventListener("click", playerSlap);
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && running) {
+        e.preventDefault();
+        playerSlap();
+      }
+    });
+  </script>
+  {% endif %}
 </body>
 </html>
