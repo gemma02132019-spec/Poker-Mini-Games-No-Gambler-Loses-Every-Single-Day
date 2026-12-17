@@ -3,55 +3,100 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>選擇遊戲</title>
+  <title>選擇遊戲 - 撲克牌綜合遊戲平台</title>
   <style>
     * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
-    body { margin: 0; background: #0f241a; color: #f3f7f5; padding: 24px; }
-    .box { max-width: 820px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 24px; }
-    .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    body { margin: 0; background: #0f241a; color: #f3f7f5; padding: 20px; }
+    .wrap { max-width: 920px; margin: 0 auto; background: #173728; border: 1px solid #2e634a; border-radius: 16px; padding: 24px; }
+    .top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
     .broke { color: #ff4d4f; font-weight: 800; background: rgba(255,77,79,0.16); border: 1px solid #ff4d4f; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
-    .game-card { background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 18px; }
-    .game-card h3 { margin: 0 0 8px; font-size: 20px; color: #ffd43b; }
-    .game-card p { margin: 0 0 14px; font-size: 13px; color: #cce3d8; }
-    a.btn { display: inline-block; text-decoration: none; background: #38d9a9; color: #0c2218; font-weight: 700; padding: 10px 16px; border-radius: 8px; }
-    a.back { text-decoration: none; background: #495057; color: #fff; padding: 8px 14px; border-radius: 8px; font-weight: 600; }
+    .box { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+    @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+    .card h3 { margin: 0 0 6px; font-size: 20px; }
+    .card p { margin: 0; color: #c7dfd3; font-size: 14px; line-height: 1.5; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, a.btn { border: none; border-radius: 8px; padding: 9px 14px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    button:disabled, a.disabled { opacity: 0.4; pointer-events: none; }
+    .ok { background: #38d9a9; color: #0c2218; }
+    .sec { background: #495057; color: #fff; }
+    .err { background: #fa5252; color: #fff; }
+    input[type="number"] { padding: 8px; border-radius: 8px; border: 1px solid #4d8a6d; background: #0c1f16; color: #fff; }
   </style>
 </head>
 <body>
-  <div class="box">
+  <div class="wrap">
     <div class="top">
       <div>
-        <strong>{{ player_name }}</strong>
-        {% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
-        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }}</strong>
+        <strong>{{ player_name }}</strong>{% if debt > 0 %}<span class="broke">錢光光</span>{% endif %}
+        ｜ 籌碼：<strong>{{ chips }}</strong> ｜ 負債：<strong style="color:#ff6b6b;">{{ debt }} ({{ interest_rate_pct }}%)</strong>
       </div>
-      <a class="back" href="{{ url_for('lobby') }}">返回大廳</a>
+      <div class="btns">
+        <a class="btn sec" href="{{ url_for('records') }}">紀錄</a>
+        <a class="btn sec" href="{{ url_for('lobby') }}">大廳</a>
+      </div>
     </div>
 
-    <h2>請選擇要遊玩的撲克牌遊戲</h2>
+    <h2>選擇遊戲</h2>
+    {% if notice %}<div class="box">{{ notice }}</div>{% endif %}
+
     <div class="grid">
-      <div class="game-card">
-        <h3>21點（Blackjack）</h3>
-        <p>與莊家比點數接近 21 點，支援抽牌、停牌、加倍、分牌、投降與全押。</p>
-        <a class="btn" href="{{ url_for('game_blackjack') }}">開始 21點</a>
+      <div class="card">
+        <div>
+          <h3>21 點（Blackjack）</h3>
+          <p>支援加倍、分牌、投降與莊家結算，考驗控注與算牌。</p>
+        </div>
+        <div>
+          <a class="btn ok {% if debt_locked %}disabled{% endif %}" href="{{ url_for('game_blackjack') }}">進入 21 點</a>
+        </div>
       </div>
-      <div class="game-card">
-        <h3>大老二（Big Two）</h3>
-        <p>四人對戰（1 人 + 3 電腦），支援單張、對子壓制與 PASS，先出完者勝。</p>
-        <a class="btn" href="{{ url_for('game_big_two') }}">開始大老二</a>
+
+      <div class="card">
+        <div>
+          <h3>大老二（Big Two）</h3>
+          <p>四人牌桌支援單張、對子、順子、葫蘆與鐵支，看誰最快出完手牌。</p>
+        </div>
+        <div>
+          <a class="btn ok {% if debt_locked %}disabled{% endif %}" href="{{ url_for('game_big_two') }}">進入大老二</a>
+        </div>
       </div>
-      <div class="game-card">
-        <h3>抽鬼牌（Old Maid）</h3>
-        <p>自動消除同數字對子並輪流抽牌，最後持有鬼牌者輸掉該局注碼。</p>
-        <a class="btn" href="{{ url_for('game_old_maid') }}">開始抽鬼牌</a>
+
+      <div class="card">
+        <div>
+          <h3>抽鬼牌（Old Maid）</h3>
+          <p>配對消牌並抽走對手的蓋牌，最後手上有鬼牌者輸。</p>
+        </div>
+        <div>
+          <a class="btn ok {% if debt_locked %}disabled{% endif %}" href="{{ url_for('game_old_maid') }}">進入抽鬼牌</a>
+        </div>
       </div>
-      <div class="game-card">
-        <h3>心臟病（Slapjack）</h3>
-        <p>翻牌喊數 1～13，當牌面數字與喊數相同時按下拍牌搶分。</p>
-        <a class="btn" href="{{ url_for('game_slapjack') }}">開始心臟病</a>
+
+      <div class="card">
+        <div>
+          <h3>心臟病（Slapjack）</h3>
+          <p>公家牌堆自動翻牌、與電腦比手速搶拍，拍中得分、拍錯扣分。</p>
+        </div>
+        <div>
+          <a class="btn ok {% if debt_locked %}disabled{% endif %}" href="{{ url_for('game_slapjack') }}">進入心臟病</a>
+        </div>
       </div>
+    </div>
+
+    <div class="box btns">
+      <form method="post" action="{{ url_for('loan_borrow') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('select_game') }}" />
+        <button class="err" type="submit" {% if debt_locked or chips > 0 %}disabled{% endif %}>高利貸（借 {{ loan_amount }}）</button>
+      </form>
+      <form method="post" action="{{ url_for('loan_repay') }}" style="display:flex;gap:6px;">
+        <input type="hidden" name="next_url" value="{{ url_for('select_game') }}" />
+        <input type="number" name="repay_amount" min="1" placeholder="還款" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %} />
+        <button class="ok" type="submit" {% if debt_locked or debt <= 0 or chips <= 0 %}disabled{% endif %}>還款</button>
+      </form>
+      <form method="post" action="{{ url_for('reset') }}">
+        <input type="hidden" name="next_url" value="{{ url_for('select_game') }}" />
+        <button class="sec" type="submit" {% if debt > 0 or debt_locked %}disabled{% endif %}>重置</button>
+      </form>
     </div>
   </div>
 </body>
